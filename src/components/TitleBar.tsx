@@ -1,6 +1,7 @@
 import { Command, FolderOpen } from "lucide-react";
 import { MotuMark, TipLabel } from "@/components/MotuMark";
 import { ThemeMenu } from "@/components/ThemeMenu";
+import { UpdateMenu } from "@/components/UpdateMenu";
 import { WindowControls } from "@/components/WindowControls";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { labelOf } from "@/lib/keys";
@@ -77,6 +78,8 @@ export function TitleBar({ onOpenFolder, onOpenPalette }: TitleBarProps) {
         </Tooltip>
 
         <ThemeMenu />
+
+        <UpdateMenu />
       </div>
 
       <WindowControls />

@@ -29,6 +29,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -40,6 +41,14 @@
       "nsis": {
         "installMode": "currentUser"
       }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYyRDY3NDhCMUJCOTUyMEYKUldRUFVya2JpM1RXOG9VeXBxQVVzYWluVURzVGtXS25LQXV1OEtscjVYcHRJakRyVVRnRkxNU1EK",
+      "endpoints": [
+        "https://github.com/MaximeSeignovert/motu/releases/latest/download/latest.json"
+      ]
     }
   }
 }

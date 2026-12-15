@@ -3,30 +3,60 @@ import { confirmAction } from "@/lib/dialog";
 import * as ipc from "@/lib/ipc";
 import { useWorkspace } from "./workspace";
 
-// État Git de l'espace de travail : instantané du dépôt, derniers commits et
+// État Git de l'espace de travail : instantané du dépôt, derniers commits,
 // branches. Rien n'est mis en cache côté Rust ; ici, l'instantané sert à
 // l'affichage (barre d'état, panneau Git) et chaque rafraîchissement remplace
 // le précédent — un résultat tardif n'écrase jamais un plus récent.
+
+/** Fichier sur lequel agit l'indexation (rel et ancien chemin pour un renommage). */
+export interface StageTarget {
+  rel: string;
+  origRel: string | null;
+  staged: boolean;
+}
 
 export interface GitState {
   status: ipc.GitStatus | null;
   commits: ipc.GitCommit[];
   branches: ipc.GitBranch[];
   loading: boolean;
-  /** Dernière erreur de lecture (git absent, dépôt illisible…). */
+  /** Dernière erreur de lecture ou d'action (git absent, commit refusé…). */
   error: string | null;
   /** Branche en cours de bascule, pour l'attente dans le sélecteur. */
   switching: string | null;
+  /** Fichier en cours d'indexation (`*` quand c'est tout le projet). */
+  staging: string | null;
+  committing: boolean;
+  pushing: boolean;
 
   refresh: (options?: { quiet?: boolean }) => Promise<void>;
   /** Bascule sur une branche. `null` si elle a réussi, sinon le message d'erreur. */
   checkout: (branch: string) => Promise<string | null>;
+  /** Indexe ou désindexe un fichier selon son état. */
+  toggleStage: (file: StageTarget) => Promise<string | null>;
+  stageAll: () => Promise<string | null>;
+  unstageAll: () => Promise<string | null>;
+  /** Crée un commit. `null` si réussi, sinon le message d'erreur. */
+  commit: (message: string, stageAll: boolean) => Promise<string | null>;
+  /** Envoie la branche courante sur son upstream. */
+  push: () => Promise<string | null>;
   reset: () => void;
 }
 
 let sequence = 0;
 
-type Idle = Pick<GitState, "status" | "commits" | "branches" | "loading" | "error" | "switching">;
+type Idle = Pick<
+  GitState,
+  | "status"
+  | "commits"
+  | "branches"
+  | "loading"
+  | "error"
+  | "switching"
+  | "staging"
+  | "committing"
+  | "pushing"
+>;
 
 const IDLE: Idle = {
   status: null,
@@ -35,7 +65,15 @@ const IDLE: Idle = {
   loading: false,
   error: null,
   switching: null,
+  staging: null,
+  committing: false,
+  pushing: false,
 };
+
+/** Vrai quand une opération Git est déjà en cours : une seule à la fois. */
+function busy(state: GitState): boolean {
+  return Boolean(state.switching || state.staging || state.committing || state.pushing);
+}
 
 export const useGit = create<GitState>()((set, get) => ({
   ...IDLE,
@@ -104,6 +142,107 @@ export const useGit = create<GitState>()((set, get) => ({
       set({ switching: null, error: message });
       workspace.notify("error", message);
       return message;
+    }
+  },
+
+  toggleStage: async (file) => {
+    const state = get();
+    if (busy(state)) return "Une opération Git est déjà en cours.";
+    set({ staging: file.rel, error: null });
+    try {
+      // Un renommage indexé porte deux chemins : indexer ou désindexer le
+      // nouveau sans l'ancien laisserait une suppression orpheline.
+      const paths = file.origRel ? [file.rel, file.origRel] : [file.rel];
+      const status = file.staged ? await ipc.gitUnstage(paths) : await ipc.gitStage(paths);
+      sequence += 1;
+      set({ staging: null, status, error: null });
+      return null;
+    } catch (error) {
+      const message = String(error);
+      set({ staging: null, error: message });
+      return message;
+    }
+  },
+
+  stageAll: async () => {
+    const state = get();
+    if (busy(state)) return "Une opération Git est déjà en cours.";
+    set({ staging: "*", error: null });
+    try {
+      const status = await ipc.gitStage([]);
+      sequence += 1;
+      set({ staging: null, status, error: null });
+      return null;
+    } catch (error) {
+      const message = String(error);
+      set({ staging: null, error: message });
+      return message;
+    }
+  },
+
+  unstageAll: async () => {
+    const state = get();
+    if (busy(state)) return "Une opération Git est déjà en cours.";
+    set({ staging: "*", error: null });
+    try {
+      const status = await ipc.gitUnstage([]);
+      sequence += 1;
+      set({ staging: null, status, error: null });
+      return null;
+    } catch (error) {
+      const message = String(error);
+      set({ staging: null, error: message });
+      return message;
+    }
+  },
+
+  commit: async (message, stageAll) => {
+    const state = get();
+    if (busy(state)) return "Une opération Git est déjà en cours.";
+    const text = message.trim();
+    if (!text) return "Écrivez un message de commit.";
+
+    const workspace = useWorkspace.getState();
+    set({ committing: true, error: null });
+    try {
+      const status = await ipc.gitCommit(text, stageAll);
+      sequence += 1;
+      set({ committing: false, status, error: null });
+      // Les derniers commits et les branches (date du dernier commit) ont
+      // changé : on relit tout, l'état du statut étant déjà frais.
+      await get().refresh({ quiet: true });
+      const head = get().commits[0];
+      workspace.notify("info", head ? `Commit ${head.short} créé` : "Commit créé");
+      return null;
+    } catch (error) {
+      const failure = String(error);
+      set({ committing: false, error: failure });
+      workspace.notify("error", failure);
+      return failure;
+    }
+  },
+
+  push: async () => {
+    const state = get();
+    if (busy(state)) return "Une opération Git est déjà en cours.";
+    const workspace = useWorkspace.getState();
+    set({ pushing: true, error: null });
+    try {
+      const status = await ipc.gitPush();
+      sequence += 1;
+      set({ pushing: false, status, error: null });
+      workspace.notify(
+        "info",
+        status.upstream
+          ? `Branche « ${status.branch ?? ""} » envoyée vers ${status.upstream}`
+          : "Branche envoyée",
+      );
+      return null;
+    } catch (error) {
+      const failure = String(error);
+      set({ pushing: false, error: failure });
+      workspace.notify("error", failure);
+      return failure;
     }
   },
 }));

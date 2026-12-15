@@ -28,6 +28,11 @@ tauri-build = { version = "=2.7.1", features = [] }
 [dependencies]
 tauri = { version = "=2.12.1", features = [] }
 tauri-plugin-dialog = "=2.8.1"
+# Mises à jour intégrées : versions épinglées comme le reste de la pile Tauri
+# (MSRV 1.90, compatibles tauri 2.12). Ne pas laisser cargo en choisir une
+# plus récente : les 2.15+ exigent rustc 1.92+.
+tauri-plugin-updater = "=2.14.1"
+tauri-plugin-process = "=2.4.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Index et recherche : `ignore` applique les mêmes règles d'exclusion que git

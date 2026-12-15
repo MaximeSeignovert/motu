@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   Check,
+  Download,
   Files,
   FolderOpen,
   FolderSearch,
@@ -21,6 +22,7 @@ import { fuzzyMatch } from "@/lib/highlight";
 import { labelOf } from "@/lib/keys";
 import { THEME_LIST } from "@/lib/themes";
 import { useSettings } from "@/store/settings";
+import { useUpdate } from "@/store/update";
 import { useWorkspace } from "@/store/workspace";
 
 interface CommandPaletteProps {
@@ -51,6 +53,13 @@ export function CommandPalette({
   const tabs = useWorkspace((state) => state.tabs);
   const theme = useSettings((state) => state.theme);
   const wordWrap = useSettings((state) => state.wordWrap);
+  const updateAvailable = useUpdate((state) => state.available);
+  const updateBusy = useUpdate(
+    (state) =>
+      state.phase === "checking" ||
+      state.phase === "downloading" ||
+      state.phase === "installing",
+  );
 
   const entries = useMemo(() => {
     const list: Array<{ search: string; item: PaletteItem }> = [];
@@ -160,6 +169,22 @@ export function CommandPalette({
       });
     }
 
+    add("Vérifier les mises à jour", {
+      label: "Vérifier les mises à jour",
+      icon: <RefreshCw className="size-3.5" />,
+      hint: updateBusy ? "en cours" : undefined,
+      run: () => {
+        if (!updateBusy) void useUpdate.getState().check();
+      },
+    });
+    if (updateAvailable) {
+      add(`Installer la mise à jour ${updateAvailable}`, {
+        label: `Installer la mise à jour ${updateAvailable}`,
+        icon: <Download className="size-3.5" />,
+        run: () => void useUpdate.getState().install(),
+      });
+    }
+
     for (const palette of THEME_LIST) {
       add(`Thème ${palette.label}`, {
         label: `Thème : ${palette.label}`,
@@ -218,6 +243,8 @@ export function CommandPalette({
     project,
     tabs,
     theme,
+    updateAvailable,
+    updateBusy,
     wordWrap,
   ]);
 

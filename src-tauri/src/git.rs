@@ -103,7 +103,14 @@ fn git(dir: &Path, args: &[&str]) -> Result<GitOutput, String> {
         .arg(display_path(dir))
         .args(args)
         .env("GIT_PAGER", "cat")
-        .env("GIT_OPTIONAL_LOCKS", "0");
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        // Messages de git toujours en anglais : les tests sur la sortie
+        // (« nothing to commit »…) ne dépendent pas de la locale de la machine.
+        .env("LC_ALL", "C")
+        // Aucune invite interactive : sans console, un git qui attend un mot
+        // de passe resterait bloqué indéfiniment. Le gestionnaire
+        // d'identifiants (fenêtre ou service) continue de fonctionner.
+        .env("GIT_TERMINAL_PROMPT", "0");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -562,4 +569,147 @@ pub fn commit_files(project_root: &Path, hash: &str) -> Result<Vec<CommitFile>, 
         });
     }
     Ok(files)
+}
+
+/// Borne du message de commit : un copier-coller accidentel ne doit pas
+/// faire échouer l'appel IPC.
+const MAX_COMMIT_MESSAGE: usize = 20_000;
+
+/// Valide un chemin relatif venu de l'interface. Les commandes qui suivent
+/// placent leurs chemins après `--`, donc un nom commençant par `-` ne peut
+/// pas être pris pour une option ; on refuse seulement le vide et le NUL.
+fn check_rel(raw: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if value.is_empty() || value.contains('\0') {
+        return Err(String::from("Chemin invalide."));
+    }
+    Ok(value.to_string())
+}
+
+/// Indexe les fichiers donnés (chemins relatifs au projet). Liste vide = tout
+/// le projet. `git add -A` prend aussi les suppressions.
+pub fn stage(project_root: &Path, paths: &[String]) -> Result<GitStatus, String> {
+    if toplevel(project_root)?.is_none() {
+        return Err(String::from("Ce dossier n'est pas dans un dépôt Git."));
+    }
+    let mut args: Vec<String> = vec!["add".into(), "-A".into(), "--".into()];
+    if paths.is_empty() {
+        args.push(String::from("."));
+    } else {
+        for raw in paths {
+            args.push(check_rel(raw)?);
+        }
+    }
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let output = git(project_root, &refs)?;
+    if output.code != 0 {
+        return Err(failure(&output));
+    }
+    status(project_root)
+}
+
+/// Retire des fichiers de l'index (sans toucher au disque). Liste vide =
+/// tout le projet.
+pub fn unstage(project_root: &Path, paths: &[String]) -> Result<GitStatus, String> {
+    if toplevel(project_root)?.is_none() {
+        return Err(String::from("Ce dossier n'est pas dans un dépôt Git."));
+    }
+    // Un dépôt sans commit n'a pas de HEAD : `git restore --staged` échoue
+    // (« could not resolve 'HEAD' »). On retire alors les entrées de l'index
+    // avec `git rm --cached`, qui marche dans les deux cas.
+    let has_head = git(project_root, &["rev-parse", "--verify", "--quiet", "HEAD"])?.code == 0;
+    let mut args: Vec<String> = if has_head {
+        vec!["restore".into(), "--staged".into(), "--".into()]
+    } else {
+        vec![
+            "rm".into(),
+            "--cached".into(),
+            "-r".into(),
+            "-q".into(),
+            "--ignore-unmatch".into(),
+            "--".into(),
+        ]
+    };
+    if paths.is_empty() {
+        args.push(String::from("."));
+    } else {
+        for raw in paths {
+            args.push(check_rel(raw)?);
+        }
+    }
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let output = git(project_root, &refs)?;
+    if output.code != 0 {
+        return Err(failure(&output));
+    }
+    status(project_root)
+}
+
+/// Crée un commit. `stage_all` indexe d'abord tout le projet : c'est le cas
+/// courant quand rien n'est indexé (l'utilisateur a modifié des fichiers et
+/// valide directement). Renvoie l'état du dépôt après le commit.
+pub fn commit(project_root: &Path, message: &str, stage_all: bool) -> Result<GitStatus, String> {
+    if toplevel(project_root)?.is_none() {
+        return Err(String::from("Ce dossier n'est pas dans un dépôt Git."));
+    }
+    let message = message.trim();
+    if message.is_empty() {
+        return Err(String::from("Écrivez un message de commit."));
+    }
+    if message.chars().count() > MAX_COMMIT_MESSAGE {
+        return Err(String::from("Message de commit trop long."));
+    }
+    if stage_all {
+        let added = git(project_root, &["add", "-A", "--", "."])?;
+        if added.code != 0 {
+            return Err(failure(&added));
+        }
+    }
+    let output = git(project_root, &["commit", "-m", message])?;
+    if output.code != 0 {
+        let blob = format!("{}{}", output.stdout, output.stderr);
+        if blob.contains("nothing to commit")
+            || blob.contains("no changes added to commit")
+            || blob.contains("nothing added to commit")
+        {
+            return Err(String::from("Rien à valider : aucun changement indexé."));
+        }
+        if blob.contains("Author identity unknown")
+            || blob.contains("unable to auto-detect email address")
+            || blob.contains("Please tell me who you are")
+        {
+            return Err(String::from(
+                "Git n'a pas d'identité : configurez user.name et user.email (git config --global).",
+            ));
+        }
+        return Err(failure(&output));
+    }
+    status(project_root)
+}
+
+/// Envoie la branche courante sur son upstream (`origin` à la première
+/// fois, avec `-u` pour lier la branche). Renvoie l'état après l'envoi.
+pub fn push(project_root: &Path) -> Result<GitStatus, String> {
+    if toplevel(project_root)?.is_none() {
+        return Err(String::from("Ce dossier n'est pas dans un dépôt Git."));
+    }
+    let before = status(project_root)?;
+    if before.detached {
+        return Err(String::from("HEAD est détaché : aucune branche à envoyer."));
+    }
+    let Some(branch) = before.branch.clone() else {
+        return Err(String::from("Aucune branche active à envoyer."));
+    };
+    if branch.starts_with('-') {
+        return Err(format!("Nom de branche invalide : {branch}"));
+    }
+    let output = if before.upstream.is_some() {
+        git(project_root, &["push"])?
+    } else {
+        git(project_root, &["push", "-u", "origin", &branch])?
+    };
+    if output.code != 0 {
+        return Err(failure(&output));
+    }
+    status(project_root)
 }

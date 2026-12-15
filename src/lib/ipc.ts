@@ -219,6 +219,30 @@ export async function gitCheckout(branch: string): Promise<GitStatus> {
   return invoke<GitStatus>("git_checkout", { branch });
 }
 
+/** Indexe des fichiers (chemins relatifs au projet) ; liste vide = tout le projet. */
+export async function gitStage(paths: string[]): Promise<GitStatus> {
+  guard();
+  return invoke<GitStatus>("git_stage", { paths });
+}
+
+/** Retire des fichiers de l'index ; liste vide = tout le projet. */
+export async function gitUnstage(paths: string[]): Promise<GitStatus> {
+  guard();
+  return invoke<GitStatus>("git_unstage", { paths });
+}
+
+/** Crée un commit ; `stageAll` indexe tout le projet avant de valider. */
+export async function gitCommit(message: string, stageAll: boolean): Promise<GitStatus> {
+  guard();
+  return invoke<GitStatus>("git_commit", { message, stageAll });
+}
+
+/** Envoie la branche courante sur son upstream (origin à la première fois). */
+export async function gitPush(): Promise<GitStatus> {
+  guard();
+  return invoke<GitStatus>("git_push");
+}
+
 /** Chemin passé au lancement (`motu .`) ; consommé une seule fois. */
 export async function takeLaunchPath(): Promise<string | null> {
   if (!isTauri()) return null;

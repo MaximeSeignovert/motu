@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronRight, GitBranch } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronRight,
+  GitBranch,
+  Minus,
+  Plus,
+  Upload,
+} from "lucide-react";
 import { FileIcon } from "@/components/FileIcon";
 import { parseRefs, statusLabel, statusTone } from "@/lib/git";
 import * as ipc from "@/lib/ipc";
@@ -28,6 +36,10 @@ export function GitPanel() {
   const commits = useGit((state) => state.commits);
   const loading = useGit((state) => state.loading);
   const error = useGit((state) => state.error);
+  const staging = useGit((state) => state.staging);
+  const committing = useGit((state) => state.committing);
+  const pushing = useGit((state) => state.pushing);
+  const toggleStage = useGit((state) => state.toggleStage);
 
   const [openCommit, setOpenCommit] = useState<string | null>(null);
   const [commitFiles, setCommitFiles] = useState<Record<string, CommitFiles>>({});
@@ -145,6 +157,13 @@ export function GitPanel() {
         )}
       </div>
 
+      <CommitBox status={status} />
+      {error && (
+        <p className="mx-2 mt-1 max-h-24 overflow-auto rounded bg-red-500/10 px-2 py-1.5 text-[11px] leading-snug whitespace-pre-wrap text-red-400 scrollbar-thin">
+          {error}
+        </p>
+      )}
+
       <div className="min-h-0 flex-1 overflow-auto scrollbar-thin">
         <SectionHeader
           label="Modifications"
@@ -160,47 +179,75 @@ export function GitPanel() {
           </p>
         ) : (
           <div className="pb-1">
-            {status.files.map((file) => (
-              <button
-                key={`${file.status}:${file.rel}`}
-                onClick={() => {
-                  if (!file.deleted) void openFile(file.path);
-                }}
-                disabled={file.deleted}
-                title={[
-                  `${statusLabel(file.status)}${file.staged ? " · indexé" : ""}`,
-                  file.origRel ? `depuis ${file.origRel}` : "",
-                  file.rel,
-                  file.deleted ? "Fichier supprimé du disque" : "",
-                ]
-                  .filter(Boolean)
-                  .join("\n")}
-                className={cn(
-                  "flex w-full items-center gap-1.5 px-2 py-[3px] text-left text-[11.5px] transition-colors",
-                  file.deleted ? "cursor-default opacity-70" : "hover:bg-hover/60",
-                )}
-              >
-                <span
-                  className={cn(
-                    "w-3 shrink-0 text-center font-mono text-[10px] font-semibold",
-                    statusTone(file.status),
-                  )}
+            {status.files.map((file) => {
+              const busyFile = staging === file.rel;
+              const busyAll = staging === "*";
+              return (
+                <div
+                  key={`${file.status}:${file.rel}`}
+                  className="group flex w-full items-center gap-1 pr-1.5 transition-colors hover:bg-hover/60"
                 >
-                  {file.status}
-                </span>
-                <FileIcon path={file.rel} size={13} />
-                <span className="max-w-[45%] shrink-0 truncate">{basename(file.rel)}</span>
-                <span className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground">
-                  {relativeDir(file.rel)}
-                </span>
-                {file.staged && (
-                  <span
-                    className="size-1.5 shrink-0 rounded-full bg-accent/70"
-                    title="Modification indexée (prête à être validée)"
-                  />
-                )}
-              </button>
-            ))}
+                  <button
+                    onClick={() => {
+                      if (!file.deleted) void openFile(file.path);
+                    }}
+                    disabled={file.deleted}
+                    title={[
+                      `${statusLabel(file.status)}${file.staged ? " · indexé" : ""}`,
+                      file.origRel ? `depuis ${file.origRel}` : "",
+                      file.rel,
+                      file.deleted ? "Fichier supprimé du disque" : "",
+                    ]
+                      .filter(Boolean)
+                      .join("\n")}
+                    className={cn(
+                      "flex min-w-0 flex-1 items-center gap-1.5 py-[3px] pl-2 text-left text-[11.5px]",
+                      file.deleted ? "cursor-default opacity-70" : "",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "w-3 shrink-0 text-center font-mono text-[10px] font-semibold",
+                        statusTone(file.status),
+                      )}
+                    >
+                      {file.status}
+                    </span>
+                    <FileIcon path={file.rel} size={13} />
+                    <span className="max-w-[45%] shrink-0 truncate">{basename(file.rel)}</span>
+                    <span className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground">
+                      {relativeDir(file.rel)}
+                    </span>
+                    {file.staged && (
+                      <span
+                        className="size-1.5 shrink-0 rounded-full bg-accent/70"
+                        title="Modification indexée (prête à être validée)"
+                      />
+                    )}
+                  </button>
+                  <button
+                    onClick={() => void toggleStage(file)}
+                    disabled={Boolean(busyFile || busyAll || committing || pushing)}
+                    title={file.staged ? "Retirer de l'index" : "Indexer (git add)"}
+                    aria-label={file.staged ? `Désindexer ${file.rel}` : `Indexer ${file.rel}`}
+                    className={cn(
+                      "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:pointer-events-none",
+                      file.staged
+                        ? "opacity-70 group-hover:opacity-100"
+                        : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                    )}
+                  >
+                    {busyFile ? (
+                      <span className="motu-spinner" />
+                    ) : file.staged ? (
+                      <Minus className="size-3" />
+                    ) : (
+                      <Plus className="size-3" />
+                    )}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -355,6 +402,109 @@ function SectionHeader({
           {hint}
         </span>
       )}
+    </div>
+  );
+}
+
+/**
+ * Zone de validation : message, bouton de commit et d'envoi. Même logique que
+ * VS Code — s'il y a des fichiers indexés, on valide l'index ; sinon on indexe
+ * tout le projet avant de valider. L'envoi n'apparaît que lorsqu'il y a
+ * quelque chose à pousser (commits en avance, ou branche sans upstream).
+ */
+function CommitBox({ status }: { status: ipc.GitStatus }) {
+  const committing = useGit((state) => state.committing);
+  const pushing = useGit((state) => state.pushing);
+  const staging = useGit((state) => state.staging);
+  const [message, setMessage] = useState("");
+
+  const total = status.files.length;
+  const stagedCount = status.files.filter((file) => file.staged).length;
+  const stageAll = stagedCount === 0;
+  const idle = !committing && !pushing && staging === null;
+  const canCommit = total > 0 && message.trim().length > 0 && idle;
+  const canPush =
+    !status.detached &&
+    (status.ahead > 0 || (status.upstream === null && !status.initial));
+
+  const submit = async () => {
+    if (!canCommit) return;
+    const result = await useGit.getState().commit(message, stageAll);
+    if (!result) setMessage("");
+  };
+
+  return (
+    <div className="shrink-0 space-y-1.5 border-b border-border px-2.5 py-2">
+      <textarea
+        value={message}
+        onChange={(event) => setMessage(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+            event.preventDefault();
+            void submit();
+          }
+        }}
+        rows={2}
+        placeholder="Message du commit — Ctrl+Entrée pour valider"
+        spellCheck={false}
+        className="block w-full resize-none rounded-md border border-border bg-editor px-2 py-1.5 text-[11.5px] leading-snug text-foreground outline-none placeholder:text-muted-foreground/70 focus:border-accent/60"
+      />
+      <div className="flex items-center gap-1.5">
+        <button
+          onClick={() => void submit()}
+          disabled={!canCommit}
+          title={
+            stageAll
+              ? "Indexer tous les fichiers puis valider"
+              : "Valider les fichiers indexés"
+          }
+          className="flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md bg-accent px-2 text-[11.5px] font-medium text-accent-foreground transition-colors hover:bg-accent/90 disabled:pointer-events-none disabled:opacity-45"
+        >
+          {committing ? (
+            <>
+              <span className="motu-spinner" />
+              Validation…
+            </>
+          ) : stageAll ? (
+            `Tout indexer et valider (${total})`
+          ) : (
+            `Valider (${stagedCount})`
+          )}
+        </button>
+        {canPush && (
+          <button
+            onClick={() => void useGit.getState().push()}
+            disabled={!idle}
+            title={`Envoyer ${status.branch ?? "la branche"} vers ${status.upstream ?? "origin"}`}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-[11px] text-foreground transition-colors hover:bg-hover disabled:pointer-events-none disabled:opacity-45"
+          >
+            {pushing ? <span className="motu-spinner" /> : <Upload className="size-3" />}
+            {pushing ? "Envoi…" : status.ahead > 0 ? `Envoyer (${status.ahead})` : "Envoyer"}
+          </button>
+        )}
+      </div>
+      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+        <span>
+          {total === 0
+            ? "Aucun changement à valider."
+            : stagedCount > 0
+              ? `${stagedCount} indexé${stagedCount > 1 ? "s" : ""} sur ${total}`
+              : `${total} fichier${total > 1 ? "s" : ""} à indexer`}
+        </span>
+        {total > 0 && (
+          <button
+            onClick={() =>
+              void (stagedCount > 0
+                ? useGit.getState().unstageAll()
+                : useGit.getState().stageAll())
+            }
+            disabled={!idle}
+            className="rounded px-1 py-px transition-colors hover:bg-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-45"
+          >
+            {stagedCount > 0 ? "Tout désindexer" : "Tout indexer"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

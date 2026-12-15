@@ -19,6 +19,7 @@ import { SHORTCUTS, matchesShortcut, type Shortcut } from "@/lib/keys";
 import { applyTheme, themeById } from "@/lib/themes";
 import { useGit } from "@/store/git";
 import { useSettings } from "@/store/settings";
+import { useUpdate } from "@/store/update";
 import { useWorkspace } from "@/store/workspace";
 
 type Overlay = "files" | "commands" | null;
@@ -59,6 +60,13 @@ function App() {
   useEffect(() => {
     applyTheme(themeById(theme));
   }, [theme]);
+
+  // Mises à jour : vérifiées au démarrage, sans bloquer l'ouverture. Le
+  // résultat s'affiche dans le menu de la barre de titre (point accentué).
+  useEffect(() => {
+    if (!ipc.isTauri()) return;
+    void useUpdate.getState().check();
+  }, []);
 
   // Ouverture demandée au lancement : `motu <dossier>`, sinon le dernier projet.
   useEffect(() => {

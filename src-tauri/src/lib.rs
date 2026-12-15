@@ -192,6 +192,48 @@ async fn git_checkout(
         .map_err(|error| format!("Git interrompu : {error}"))?
 }
 
+#[tauri::command]
+async fn git_stage(
+    store: State<'_, ProjectStore>,
+    paths: Vec<String>,
+) -> Result<git::GitStatus, String> {
+    let root = store.root()?;
+    tauri::async_runtime::spawn_blocking(move || git::stage(&root, &paths))
+        .await
+        .map_err(|error| format!("Git interrompu : {error}"))?
+}
+
+#[tauri::command]
+async fn git_unstage(
+    store: State<'_, ProjectStore>,
+    paths: Vec<String>,
+) -> Result<git::GitStatus, String> {
+    let root = store.root()?;
+    tauri::async_runtime::spawn_blocking(move || git::unstage(&root, &paths))
+        .await
+        .map_err(|error| format!("Git interrompu : {error}"))?
+}
+
+#[tauri::command]
+async fn git_commit(
+    store: State<'_, ProjectStore>,
+    message: String,
+    stage_all: bool,
+) -> Result<git::GitStatus, String> {
+    let root = store.root()?;
+    tauri::async_runtime::spawn_blocking(move || git::commit(&root, &message, stage_all))
+        .await
+        .map_err(|error| format!("Git interrompu : {error}"))?
+}
+
+#[tauri::command]
+async fn git_push(store: State<'_, ProjectStore>) -> Result<git::GitStatus, String> {
+    let root = store.root()?;
+    tauri::async_runtime::spawn_blocking(move || git::push(&root))
+        .await
+        .map_err(|error| format!("Git interrompu : {error}"))?
+}
+
 /// Ouvre l'explorateur du système sur un fichier (le dossier parent sur les
 /// systèmes qui ne savent pas sélectionner un fichier).
 fn reveal(path: &Path) -> std::io::Result<()> {
@@ -259,6 +301,11 @@ fn open_terminal_at(dir: &Path) -> std::io::Result<()> {
 pub fn run(initial: Option<String>) {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Mises à jour : le plugin télécharge et installe le nouvel
+        // installateur signé (clé publique dans tauri.conf.json), et
+        // `process` relance l'application après l'installation.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(ProjectStore::default())
         .manage(LaunchPath(Mutex::new(initial)))
         .invoke_handler(tauri::generate_handler![
@@ -277,7 +324,11 @@ pub fn run(initial: Option<String>) {
             git_log,
             git_branches,
             git_commit_files,
-            git_checkout
+            git_checkout,
+            git_stage,
+            git_unstage,
+            git_commit,
+            git_push
         ])
         .setup(|app| {
             // Instance unique : à partir d'ici, `motu <dossier>` ouvre le
