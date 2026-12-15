@@ -1,6 +1,6 @@
 [package]
 name = "motu"
-version = "0.2.0"
+version = "0.2.1"
 description = "Motu — éditeur de code rapide, compagnon d'Atoll"
 authors = ["Maxime Seignovert"]
 edition = "2021"
