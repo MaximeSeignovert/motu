@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Icône de Motu : l'atoll vu de dessus, sur l'encre du thème Lagon. -->
+  <defs>
+    <linearGradient id="lagoon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#123037" />
+      <stop offset="1" stop-color="#0b1416" />
+    </linearGradient>
+    <linearGradient id="reef" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7ff0e2" />
+      <stop offset="1" stop-color="#3fb9ae" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1024" height="1024" rx="232" fill="url(#lagoon)" />
+
+  <!-- Anneau de récif, ouvert en bas à gauche (les passes). -->
+  <circle cx="512" cy="512" r="300" fill="none" stroke="url(#reef)" stroke-width="60"
+          stroke-linecap="round" stroke-dasharray="1500 385" transform="rotate(128 512 512)" />
+  <circle cx="512" cy="512" r="300" fill="none" stroke="#57d6c8" stroke-width="20"
+          stroke-linecap="round" stroke-dasharray="60 1725" transform="rotate(-18 512 512)" opacity="0.55" />
+
+  <!-- Lagon intérieur, plus sombre. -->
+  <circle cx="512" cy="512" r="220" fill="#0b1416" opacity="0.55" />
+
+  <!-- Le motu : l'îlot de sable et de palmes. -->
+  <circle cx="612" cy="436" r="96" fill="#f2e2c4" />
+  <path d="M612 436c-4-46 8-84 34-108 14 26 12 66-2 108z" fill="#8fd694" />
+  <path d="M612 436c30-24 62-32 96-20-18 26-52 44-88 42z" fill="#8fd694" opacity="0.8" />
+  <path d="M612 436c-32-20-52-50-58-88 30 10 56 42 70 82z" fill="#8fd694" opacity="0.65" />
+
+  <circle cx="366" cy="624" r="34" fill="#f2e2c4" opacity="0.75" />
+</svg>

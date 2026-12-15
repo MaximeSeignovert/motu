@@ -1,0 +1,163 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/geist";
+
+/* Motu suit la DA d'Atoll : mêmes teintes nommées (lagon, palme, soleil,
+   sable), même police d'interface. Les valeurs concrètes viennent de
+   `lib/themes.ts` via `applyTheme`, qui pose les variables sur `<html>` : le
+   thème se change donc sans recompiler une classe. */
+@custom-variant light (&:where([data-kind="light"] *));
+
+@theme inline {
+    --color-background: var(--motu-bg);
+    --color-surface: var(--motu-surface);
+    --color-raised: var(--motu-raised);
+    --color-foreground: var(--motu-fg);
+    --color-muted-foreground: var(--motu-muted);
+    --color-border: var(--motu-border);
+    --color-hover: var(--motu-hover);
+    --color-accent: var(--motu-accent);
+    --color-accent-foreground: var(--motu-accent-fg);
+    --color-selection: var(--motu-selection);
+    --color-ring: var(--motu-ring);
+    --color-editor: var(--motu-editor-bg);
+
+    --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+    --radius-xl: 12px;
+    --radius-2xl: 16px;
+}
+
+/* Barre de défilement fine, pour les listes denses (arborescence, résultats). */
+@utility scrollbar-thin {
+    scrollbar-width: thin;
+}
+
+@utility no-scrollbar {
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+    html,
+    body {
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+    }
+    #root {
+        height: 100%;
+    }
+    body {
+        @apply bg-background font-sans text-foreground antialiased;
+        -webkit-font-smoothing: antialiased;
+    }
+    ::selection {
+        background-color: var(--motu-selection);
+    }
+    ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+    ::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+        background-color: var(--motu-border);
+        background-clip: content-box;
+        border: 2px solid transparent;
+        border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+        background-color: var(--motu-muted);
+        background-clip: content-box;
+    }
+    ::-webkit-scrollbar-corner {
+        background: transparent;
+    }
+}
+
+/* Surlignage des occurrences trouvées dans l'éditeur (voir `FindBar`). Les
+   décorations Monaco sont posées par classe : ces règles doivent vivre hors de
+   `@layer base` pour que Monaco ne les écrase pas. */
+.motu-find-hit {
+    background-color: color-mix(in oklab, var(--motu-accent) 22%, transparent);
+    border-radius: 2px;
+}
+.motu-find-hit-current {
+    background-color: var(--motu-accent);
+    color: var(--motu-accent-fg);
+    border-radius: 2px;
+}
+
+/* Icônes de fichiers : les glyphes de la police Seti (thème d'icônes de VS
+   Code, voir `lib/seti.ts`), rendus comme du texte. `font-display: block` :
+   plutôt rien le temps du chargement qu'un caractère de la zone privée Unicode
+   composé par la police de secours. La police est embarquée dans le binaire,
+   donc le chargement est immédiat. */
+@font-face {
+    font-family: "seti";
+    src: url("./assets/fonts/seti.woff") format("woff");
+    font-weight: 400;
+    font-style: normal;
+    font-display: block;
+}
+
+/* Seti dessine son encre dans le coin bas-gauche du cadratin : mesuré sur la
+   police (voir `scripts/gen-seti.mjs`), son centre moyen tombe à (0,396 ;
+   0,390) em, quand le carré réservé par la mise en page a le sien à (0,5 ;
+   0,5). D'où ce décalage, qui recentre le glyphe sans toucher à la boîte — une
+   transformation ne change pas la place que l'icône occupe dans la ligne.
+   `--file-ink` et `--file-ink-light` sont posées par `components/FileIcon`
+   avec les deux couleurs que Seti prévoit pour chaque icône : la variable
+   choisie suit `data-kind`, donc changer de thème ne redessine rien. */
+.motu-file-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-start;
+    font-family: "seti";
+    line-height: 1;
+    user-select: none;
+    color: var(--file-ink);
+    transform: translate(0.104em, -0.11em);
+}
+[data-kind="light"] .motu-file-icon {
+    color: var(--file-ink-light);
+}
+
+/* Le liseré de défilement de Monaco jure avec des onglets plats. */
+.monaco-editor .scroll-decoration {
+    box-shadow: none;
+}
+
+/* Indicateur de chargement (lecture d'un dossier, analyse, enregistrement). */
+.motu-spinner {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+    border-radius: 9999px;
+    border: 1.5px solid color-mix(in oklab, var(--motu-muted) 35%, transparent);
+    border-top-color: var(--motu-accent);
+    animation: motu-spin 0.7s linear infinite;
+}
+@keyframes motu-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .motu-spinner {
+        animation-duration: 2s;
+    }
+}

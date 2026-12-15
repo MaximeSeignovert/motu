@@ -1,0 +1,48 @@
+[package]
+name = "motu"
+version = "0.1.0"
+description = "Motu — éditeur de code rapide, compagnon d'Atoll"
+authors = ["Maxime Seignovert"]
+edition = "2021"
+
+[lib]
+# Suffixe `_lib` : sous Windows, un crate avec à la fois une lib et un binaire
+# du même nom ne doit pas les confondre (cargo#8519).
+name = "motu_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# NE PAS SUPPRIMER. C'est ce feature qui distingue un build de production d'un
+# build de dev : `tauri` (build.rs) pose `dev = !custom_protocol`, et en mode dev
+# `generate_context!` embarque `devUrl` (http://localhost:1420) au lieu du front.
+# Sans lui, le binaire « release » affiche la page d'erreur de WebView2
+# (« localhost a refusé de se connecter ») dès que Vite ne tourne pas.
+# `tauri build` le passe automatiquement ; `npm run build:app` aussi.
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+# Versions épinglées sur la même base que le projet Atoll : les Tauri 2.13+
+# exigent rustc 1.92 (plugin dialog : 1.94), alors que la machine est en 1.90.
+tauri-build = { version = "=2.7.1", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.1", features = [] }
+tauri-plugin-dialog = "=2.8.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Index et recherche : `ignore` applique les mêmes règles d'exclusion que git
+# (.gitignore, dossiers de build) sans réimplémenter un parcours d'arborescence.
+ignore = "0.4"
+regex = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# Les dépendances ne sont pas déboguées : compilation de dev plus rapide, et
+# aucune différence pour ce projet (on ne débogue pas Tauri lui-même).
+[profile.dev.package."*"]
+debug = false
